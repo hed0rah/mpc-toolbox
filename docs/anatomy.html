@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPC File Anatomy</title>
+<script>
+  try { var t = localStorage.getItem("mpc-anatomy-theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+</script>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1c1a; --dim: #66625b; --hair: #dcd8d0;
+    --accent: #b3122e; --accent-soft: #f6dfe2; --code: #efece6;
+    --ok: #2f7a43; --ok-soft: #dcefe1; --doc: #9a6a00; --doc-soft: #f5ead0; --open: #6b6f78; --open-soft: #e6e7ea;
+    --l1: #e9e2f3; --l2: #dfeaf2; --l3: #f3ecdc; --l4: #e4efe4;
+    --hi: #ffd84d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141416; --panel: #1c1c20; --ink: #e8e6e1; --dim: #9a978f; --hair: #2e2e34;
+      --accent: #ff5a6e; --accent-soft: #3a1c22; --code: #232328;
+      --ok: #6fc488; --ok-soft: #1d3324; --doc: #e0b34a; --doc-soft: #3a2f16; --open: #a3a7b0; --open-soft: #2a2b30;
+      --l1: #2b2538; --l2: #1f2c36; --l3: #352d1d; --l4: #213022;
+      --hi: #7a6400;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141416; --panel: #1c1c20; --ink: #e8e6e1; --dim: #9a978f; --hair: #2e2e34;
+    --accent: #ff5a6e; --accent-soft: #3a1c22; --code: #232328;
+    --ok: #6fc488; --ok-soft: #1d3324; --doc: #e0b34a; --doc-soft: #3a2f16; --open: #a3a7b0; --open-soft: #2a2b30;
+    --l1: #2b2538; --l2: #1f2c36; --l3: #352d1d; --l4: #213022;
+    --hi: #7a6400;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 64px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+  code, .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.92em; }
+  code { background: var(--code); padding: 0 4px; border-radius: 3px; }
+  a { color: var(--accent); }
+  header.top { max-width: 1080px; margin: 0 auto; padding: 28px 16px 8px; display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+  header.top h1 { margin: 0; font-size: 30px; letter-spacing: -0.01em; }
+  header.top h1 span { color: var(--accent); }
+  header.top p { margin: 4px 0 0; color: var(--dim); }
+  button.theme { font: 600 13px "IBM Plex Mono", monospace; background: var(--panel); color: var(--ink); border: 1px solid var(--hair); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  nav.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--hair); }
+  nav.bar div { max-width: 1080px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+  nav.bar a { flex: none; text-decoration: none; color: var(--ink); font: 600 13px "IBM Plex Mono", monospace; padding: 6px 10px; border-radius: 6px; }
+  nav.bar a:hover, nav.bar a.on { background: var(--accent-soft); color: var(--accent); }
+  main { max-width: 1080px; margin: 0 auto; padding: 8px 16px 64px; }
+  section.group { margin-top: 36px; }
+  section.group > h2 { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin: 0 0 4px; }
+  section.group > p.lede { margin: 0 0 14px; color: var(--dim); max-width: 760px; }
+  .card { background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; padding: 18px 18px 14px; margin: 0 0 14px; }
+  .card h3 { margin: 0; font-size: 19px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .card h3 .ext { font-family: "IBM Plex Mono", monospace; color: var(--accent); }
+  .card h3 .what { font-weight: 400; color: var(--dim); font-size: 15px; }
+  .pill { font: 600 11px "IBM Plex Mono", monospace; padding: 2px 7px; border-radius: 99px; margin-left: auto; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.doc { background: var(--doc-soft); color: var(--doc); }
+  .pill.open { background: var(--open-soft); color: var(--open); }
+  .card > p { margin: 10px 0 0; max-width: 820px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 12px 0 0; font-size: 14px; }
+  .facts dt { color: var(--dim); }
+  .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .layers { margin: 14px 0 0; font: 13px "IBM Plex Mono", monospace; }
+  .layers div { border-radius: 6px; padding: 6px 10px 8px; }
+  .layers div div { margin-top: 6px; }
+  .layers .a { background: var(--l1); } .layers .b { background: var(--l2); } .layers .c { background: var(--l3); } .layers .d { background: var(--l4); }
+  pre.layers { overflow-x: auto; white-space: pre; }
+  pre.layers div { width: max-content; min-width: 100%; }
+  .layers b { font-weight: 600; }
+  .layers span { color: var(--dim); }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 0; font-size: 14px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  td:first-child { white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  details { margin: 10px 0 0; }
+  summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; }
+  /* start here */
+  .sniff td:first-child { font-family: "IBM Plex Mono", monospace; color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips a { font: 600 13px "IBM Plex Mono", monospace; text-decoration: none; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+  .finder { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
+  .finder a { display: block; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--hair); border-radius: 8px; padding: 10px 12px; }
+  .finder a:hover { border-color: var(--accent); }
+  .finder b { font-family: "IBM Plex Mono", monospace; color: var(--accent); }
+  .finder span { display: block; color: var(--dim); font-size: 13px; }
+  /* byte strips */
+  .hex { display: flex; flex-wrap: wrap; gap: 3px; margin: 12px 0 0; font: 12px "IBM Plex Mono", monospace; }
+  .hex span { width: 26px; text-align: center; padding: 3px 0; border-radius: 3px; background: var(--code); }
+  .hex span.lit { background: var(--hi); }
+  tr.field { cursor: default; }
+  tr.field.lit td { background: var(--hi); }
+  footer { max-width: 1080px; margin: 0 auto; padding: 0 16px 40px; color: var(--dim); font-size: 13px; }
+  @media (max-width: 640px) {
+    header.top h1 { font-size: 24px; }
+    .facts { grid-template-columns: 1fr; }
+    .facts dt { margin-top: 6px; }
+    .pill { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>MPC <span>file anatomy</span></h1>
+    <p>MPC file formats and how to identify them: MPC OS first, older machines last.</p>
+  </div>
+  <button class="theme" id="theme" type="button">dark / light</button>
+</header>
+<nav class="bar"><div>
+  <a href="#start">start here</a><a href="#packs">packs</a><a href="#programs">programs</a><a href="#tracks">tracks</a>
+  <a href="#pads">pads</a><a href="#effects">effects</a><a href="#sequences">sequences</a><a href="#old">old machines</a>
+</div></nav>
+
+<main>
+
+<section class="group" id="start">
+  <h2>Start here</h2>
+  <p class="lede">Do not trust the extension. Read the first few bytes, find the family below, then the format. Almost every modern
+    file is one of four containers: gzip, ZIP, XML or plain JSON.</p>
+
+  <div class="card">
+    <h3>The first bytes <span class="what">what kind of file this is</span></h3>
+    <div class="scroll"><table class="sniff">
+      <tr><th>starts with</th><th>family</th><th>then look at</th><th>formats</th></tr>
+      <tr><td>1f 8b</td><td>gzip</td><td>unzip it: the first line is <code>ACVS</code>, the third says what the JSON holds</td>
+        <td><div class="chips"><a href="#xty">.xty</a><a href="#xtd">.xtd</a><a href="#xid">.xid</a><a href="#xfx">.xfx</a><a href="#xpj">.xpj</a></div></td></tr>
+      <tr><td>50 4b 03 04</td><td>ZIP (<code>PK</code>)</td><td>an <code>Expansion.xml</code> inside</td>
+        <td><div class="chips"><a href="#xpn">.xpn</a></div></td></tr>
+      <tr><td>3c</td><td>XML (<code>&lt;</code>)</td><td>the root element: <code>&lt;MPCVObject&gt;</code>, <code>&lt;pluginstate&gt;</code>, <code>&lt;Project&gt;</code> or <code>&lt;expansion&gt;</code></td>
+        <td><div class="chips"><a href="#xpm">.xpm</a><a href="#xpl">.xpl</a><a href="#xpj">.xpj</a><a href="#xfx">.xfx</a><a href="#folder">Expansion.xml</a></div></td></tr>
+      <tr><td>7b</td><td>plain JSON (<code>{</code>)</td><td>the top key: <code>pattern</code>, <code>articulation</code> or <code>progression</code></td>
+        <td><div class="chips"><a href="#mpcpattern">.mpcpattern</a><a href="#articulation">.articulation</a><a href="#progression">.progression</a></div></td></tr>
+      <tr><td>4d 54 68 64</td><td>MIDI (<code>MThd</code>)</td><td>a Standard MIDI File, 960 ticks a beat</td>
+        <td><div class="chips"><a href="#sxq">.sxq</a></div></td></tr>
+      <tr><td>52 49 46 46</td><td>RIFF WAVE</td><td>a sample; an <code>atem</code> chunk holds the MPC's slices as JSON</td>
+        <td><div class="chips"><a href="#wav">.wav</a></div></td></tr>
+      <tr><td>4d 5a</td><td>Windows program (<code>MZ</code>)</td><td>an Akai pack installer: Inno Setup data in the exe or in <code>-1.bin</code> slices</td>
+        <td><div class="chips"><a href="#installer">installer</a></div></td></tr>
+      <tr><td>anything else</td><td>an old machine's binary</td><td><code>MPC1000 PGM 1.00</code> at byte 4, a 1 then a type under 5, <code>S80p</code></td>
+        <td><div class="chips"><a href="#pgm1000">.PGM</a><a href="#snd">.snd</a><a href="#pgm2000">.pgm</a><a href="#eras">.50s</a></div></td></tr>
+    </table></div>
+  </div>
+
+  <div class="card" id="acvs">
+    <h3>The ACVS wrapper <span class="what">inside every modern gzip file</span><span class="pill ok">verified</span></h3>
+    <p>Gunzip a <code>.xty</code>, <code>.xtd</code>, <code>.xid</code>, <code>.xfx</code> or a newer <code>.xpj</code> and you get five header lines,
+      then one JSON object. Line three names the kind, whatever the extension.</p>
+    <div class="layers"><div class="a"><b>gzip</b>
+      <div class="b"><b>ACVS</b> <span>magic</span><br><b>3.9.0.20</b> <span>the app version that wrote it (factory files run from 0.1.0.x to 3.9)</span><br>
+        <b>SerialisableTrackData</b> <span>or InstrumentData, InsertStripData, ProjectData</span><br><b>json</b><br><b>Windows</b> <span>or OSX, Linux</span>
+        <div class="c"><b>{ "data": { ... } }</b> <span>one JSON object, the rest of the file</span></div></div></div></div>
+    <div class="scroll"><table>
+      <tr><th>line 3 says</th><th>the file is</th></tr>
+      <tr><td><code>SerialisableTrackData</code></td><td>a track: <a href="#xty">.xty</a> (a keygroup track) or <a href="#xtd">.xtd</a> (a kit)</td></tr>
+      <tr><td><code>SerialisableInstrumentData</code></td><td>a pad partial, <a href="#xid">.xid</a></td></tr>
+      <tr><td><code>SerialisableInsertStripData</code></td><td>an FX rack, <a href="#xfx">.xfx</a></td></tr>
+      <tr><td><code>SerialisableProjectData</code></td><td>a project, <a href="#xpj">.xpj</a> (MPC 3's own demos)</td></tr>
+    </table></div>
+    <dl class="facts"><dt>tool</dt><dd><code>xty.py dump FILE</code> prints an <code>.xty</code>'s zones and layers; <code>xty.py state FILE</code> decodes the plugin states inside</dd></dl>
+  </div>
+
+  <div class="card">
+    <h3>What do you want to do?</h3>
+    <div class="finder">
+      <a href="#installer"><b>installer .exe</b><span>get the samples out of an Akai pack without installing it</span></a>
+      <a href="#folder"><b>Expansion.xml</b><span>make a pack folder the MPC lists as an expansion</span></a>
+      <a href="#xpm"><b>.xpm</b><span>read or write a drum or keygroup program</span></a>
+      <a href="#xty"><b>.xty</b><span>build an instrument from the MPC's own oscillators, no samples</span></a>
+      <a href="#xid"><b>.xid</b><span>change how a pad plays: envelopes, LFOs, mod links</span></a>
+      <a href="#articulation"><b>.articulation</b><span>a roll, flam or ratchet from one pad press</span></a>
+      <a href="#progression"><b>.progression</b><span>chords on the pads</span></a>
+      <a href="#xpl"><b>.xpl</b><span>generate plugin presets</span></a>
+      <a href="#start"><b>anything</b><span><code>mpcinfo.py</code> names a file, or every file in a folder</span></a>
+      <a href="#mpcpattern"><b>.mpcpattern</b><span>a MIDI clip as JSON</span></a>
+      <a href="#old"><b>.snd .pgm .PGM</b><span>read a file from an MPC2000 or MPC1000, byte by byte</span></a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>The status marks</h3>
+    <dl class="facts">
+      <dt><span class="pill ok">verified</span></dt><dd>read from real files, and the layout here round-trips them</dd>
+      <dt><span class="pill doc">documented</span></dt><dd>from docs or software exports; not checked against a machine-written file</dd>
+      <dt><span class="pill open">open</span></dt><dd>seen in the wild, not yet taken apart</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="group" id="packs">
+  <h2>Packs</h2>
+  <p class="lede">Packs come as an installer, an .xpn zip or a folder; each yields the same folder of programs, tracks and samples.</p>
+
+  <div class="card" id="installer">
+    <h3><span class="ext">installer .exe</span><span class="what">an Akai expansion as a Windows installer</span><span class="pill ok">verified</span></h3>
+    <p>An Inno Setup 5.5 installer. The file data sits inside the exe or in slices beside it, <code>&lt;Name&gt;-1.bin</code>,
+      <code>-2.bin</code>, each starting <code>idska32\x1a</code>. In every pack seen so far it is one solid LZMA chunk starting <code>zlb\x1a</code>.
+      None of the installer is needed: the files inside are an ordinary expansion.</p>
+    <dl class="facts">
+      <dt>installs to</dt><dd><code>C:\ProgramData\Akai\MPC\Content\&lt;identifier&gt;\</code> (the content) and <code>...\Expansions\&lt;identifier&gt;.xml</code> and <code>.jpg</code>; newer packs use <code>Akai\MPC 3\</code></dd>
+      <dt>tool</dt><dd><code>innounpack.py PACK.exe OUT</code> unpacks it without running it and checks every file's SHA-1; then <code>standalone.py OUT PACKS</code> makes the <a href="#folder">folder</a></dd>
+      <dt>more</dt><dd><a href="akai-expansions.md">akai-expansions.md</a></dd>
+    </dl>
+  </div>
+
+  <div class="card" id="xpn">
+    <h3><span class="ext">.xpn</span><span class="what">an expansion as one file</span><span class="pill ok">verified</span></h3>
+    <p>A ZIP holding an <code>Expansion.xml</code>, the programs, the samples and the cover. Members are usually deflated: read them
+      with a ZIP reader, not a text search.</p>
+    <div class="layers"><div class="a"><b>ZIP</b> <span>PK 03 04</span>
+      <div class="b"><b>Expansion.xml</b> <span>title, manufacturer, type, version, identifier, description, cover</span></div>
+      <div class="b"><b>*.xpm</b> <span>programs</span> &nbsp; <b>*.wav</b> <span>samples</span> &nbsp; <b>*.jpg</b> <span>cover</span></div></div></div>
+  </div>
+
+  <div class="card" id="folder">
+    <h3><span class="ext">Expansion.xml</span><span class="what">a standalone pack folder</span><span class="pill ok">verified</span></h3>
+    <p>One folder with the content, the cover and an <code>Expansion.xml</code> carrying <code>&lt;local/&gt;</code>: the content is the folder the
+      file sits in. Copy the folder into the drive's <code>Expansions</code> folder.</p>
+    <div class="scroll"><table>
+      <tr><th>element</th><th>meaning</th></tr>
+      <tr><td><code>identifier</code></td><td>a reverse-domain name, <code>com.akaipro.mpc.expansion.techno</code></td></tr>
+      <tr><td><code>title</code>, <code>manufacturer</code>, <code>version</code></td><td>what the browser shows</td></tr>
+      <tr><td><code>type</code></td><td><code>drum</code>, ...</td></tr>
+      <tr><td><code>img</code></td><td>the cover's file name</td></tr>
+      <tr><td><code>separator</code></td><td>the character that splits names like <code>Techno-Kit-Bossy Cm 127</code> into the browser's groups</td></tr>
+      <tr><td><code>local</code></td><td>in a standalone folder; an installed one has <code>directory</code> instead, pointing at its content</td></tr>
+    </table></div>
+    <dl class="facts">
+      <dt>holds</dt><dd><a href="#xpm">.xpm</a> programs, <a href="#xtd">.xtd</a> tracks with a <code>&lt;name&gt;_[TrackData]/</code> folder, <code>.sxq</code> sequences,
+        <code>.xpj</code> projects with <code>&lt;name&gt;_[ProjectData]/</code>, <code>[Previews]/&lt;file&gt;.wav</code> audition clips, samples</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="group" id="programs">
+  <h2>Programs</h2>
+  <p class="lede">What a track plays: a drum program (pads) or a keygroup program (zones across the keys).</p>
+
+  <div class="card" id="xpm">
+    <h3><span class="ext">.xpm</span><span class="what">a drum or keygroup program</span><span class="pill ok">verified</span></h3>
+    <p>XML with an <code>&lt;MPCVObject&gt;</code> root. Samples are separate <code>.wav</code> files named without their extension. An X11 pixmap
+      shares the extension, so check the root element. A drum program always has 128 instruments, one a pad (A01 to H16), each with
+      4 layers; <code>&lt;ProgramPads&gt;</code> (or <code>-v2.10</code>) holds the pad colours as JSON and <code>&lt;PadNoteMap&gt;</code> each pad's note.</p>
+    <div class="layers"><div class="a"><b>&lt;MPCVObject&gt;</b>
+      <div class="b"><b>&lt;Version&gt;&lt;File_Version&gt;</b> <span>e.g. 2.1</span></div>
+      <div class="b"><b>&lt;Program type="Drum|Keygroup|Audio|Plugin"&gt;</b>
+        <div class="c"><b>&lt;ProgramName&gt;</b> &nbsp; <b>&lt;KeygroupNumKeygroups&gt;</b></div>
+        <div class="c"><b>&lt;Instrument&gt;</b> <span>x 128, each with 4 &lt;Layer&gt;s: SampleName, VelStart..VelEnd, tune, SliceEnd</span></div></div></div></div>
+    <dl class="facts"><dt>tool</dt><dd><code>xpm.py show</code> draws the pads in their colours; <code>xpm.py kit TEMPLATE.xpm OUT.xpm WAV...</code> makes a kit, one WAV a pad</dd></dl>
+  </div>
+
+  <div class="card" id="xty">
+    <h3><span class="ext">.xty</span><span class="what">a track holding one keygroup program</span><span class="pill ok">verified</span></h3>
+    <p>An <a href="#acvs">ACVS</a> file, <code>SerialisableTrackData</code>. Every preset in MPC Core Oscillators is one: zones that play the MPC's own
+      oscillators instead of samples. Zones may overlap, so one program can stack a kick, snares and hats on the same keys.</p>
+    <div class="layers"><div class="a"><b>data.program</b> <span>type 1 = keygroup</span>
+      <div class="b"><b>keygroup.numKeygroups</b> <span>how many zones</span></div>
+      <div class="b"><b>drum.instruments[i]</b> <span>a zone: lowNote..highNote, tuning, mono, mute group</span>
+        <div class="c"><b>synthSection</b> <span>2 filters, 4 envelopes, 2 LFOs</span></div>
+        <div class="c"><b>layersv[0..7]</b> <span>a sample, or an oscillator when oscillatorMode is true</span></div></div></div></div>
+    <details><summary>layer fields and the oscillator models</summary>
+      <div class="scroll"><table>
+        <tr><th>field</th><th>meaning</th></tr>
+        <tr><td><code>oscillatorType</code></td><td>the model, below</td></tr>
+        <tr><td><code>oscillatorParams</code></td><td>5 values 0..1, the model's knobs in order</td></tr>
+        <tr><td><code>oscillatorDecay</code></td><td>the layer's own decay, 0..1; 1 holds</td></tr>
+        <tr><td><code>oscillatorSubTypeName</code></td><td>the waveform for types 8 to 10</td></tr>
+        <tr><td><code>pitch</code>, <code>coarseTune</code>, <code>fineTune</code></td><td>semitones; pitch = coarse + fine / 100</td></tr>
+        <tr><td><code>velocityStart</code>, <code>velocityEnd</code></td><td>the velocity split</td></tr>
+        <tr><td><code>lowNote</code>, <code>highNote</code></td><td>MIDI notes; the MPC calls 60 C3</td></tr>
+      </table></div>
+      <div class="scroll"><table>
+        <tr><th>type</th><th>model</th><th>knobs</th></tr>
+        <tr><td>0</td><td>Warm Sine</td><td>none</td></tr>
+        <tr><td>1</td><td>Digital Sine (inferred)</td><td>none in use</td></tr>
+        <tr><td>2</td><td>FM2 (inferred)</td><td>FM Level, FM Decay, Coarse</td></tr>
+        <tr><td>3</td><td>Digital Saw (inferred)</td><td>none</td></tr>
+        <tr><td>4</td><td>Saw Square (inferred)</td><td>1</td></tr>
+        <tr><td>5</td><td>Noise (inferred)</td><td>1</td></tr>
+        <tr><td>6</td><td>FRM3 (inferred)</td><td>Coarse 1, Decay 1, Coarse 2, Coarse 3, Decay 2-3</td></tr>
+        <tr><td>7</td><td>Pulse (inferred)</td><td>1</td></tr>
+        <tr><td>8</td><td>Algorithmic</td><td>a name: "3 Sines", "Folded Saw 2", "Formant 3"</td></tr>
+        <tr><td>9</td><td>Wavetable</td><td><code>&lt;bank&gt;/&lt;table&gt;_&lt;n&gt;</code></td></tr>
+        <tr><td>10</td><td>Single Cycle</td><td><code>&lt;bank&gt;/&lt;wave&gt;</code></td></tr>
+      </table></div>
+    </details>
+    <dl class="facts"><dt>tool</dt><dd><code>xty.py dump</code> reads one; <code>xty.py template</code>, then <code>build()</code> and <code>save()</code> from Python, write new ones</dd></dl>
+  </div>
+</section>
+
+<section class="group" id="tracks">
+  <h2>Tracks and projects</h2>
+  <p class="lede">Tracks (a program plus its samples) and projects.</p>
+
+  <div class="card" id="xtd">
+    <h3><span class="ext">.xtd</span><span class="what">a drum track: a kit</span><span class="pill ok">verified</span></h3>
+    <p>An <a href="#acvs">ACVS</a> file, <code>SerialisableTrackData</code>, beside a <code>&lt;name&gt;_[TrackData]/</code> folder of its samples.
+      The program is in the JSON; samples are listed by file name.</p>
+    <div class="layers"><div class="a"><b>data</b>
+      <div class="b"><b>name</b> <span>the kit's name</span></div>
+      <div class="b"><b>program</b> <span>the program, name and type</span></div>
+      <div class="b"><b>samples[]</b> <span>name and file, mostly a bare file name in the folder beside it</span></div></div></div>
+  </div>
+
+  <div class="card" id="xpj">
+    <h3><span class="ext">.xpj</span><span class="what">a project</span><span class="pill open">open</span></h3>
+    <p>Two forms. Older ones, in most packs, are XML with a <code>&lt;Project&gt;</code> root, beside a <code>&lt;name&gt;_[ProjectData]/</code>
+      folder. MPC 3's own demos are an <a href="#acvs">ACVS</a> file, <code>SerialisableProjectData</code>. Neither is taken apart here yet.</p>
+  </div>
+</section>
+
+<section class="group" id="pads">
+  <h2>Pads</h2>
+  <p class="lede">Three files that change what one pad press does.</p>
+
+  <div class="card" id="xid">
+    <h3><span class="ext">.xid</span><span class="what">a pad partial: how a pad plays, not what</span><span class="pill ok">verified</span></h3>
+    <p>An <a href="#acvs">ACVS</a> file, <code>SerialisableInstrumentData</code>: exactly one zone of a program, with no samples. Loading one replaces
+      the pad's envelopes, filter, LFOs, effects and modulation and keeps its sound. The 112 factory partials (Pitch-Drop Long,
+      Lofi-VHS, MPCe-XY Pan Pitch, ...) differ from <code>000-Init</code> only in the fields below.</p>
+    <details><summary>what a partial changes</summary>
+      <div class="scroll"><table>
+        <tr><th>where (<code>ss</code> = synthSection)</th><th>what</th></tr>
+        <tr><td><code>ss.ampEnvelope</code> ...</td><td>amp, filter, pitch and aux envelopes: Attack, Decay, Sustain, Release, Hold as 0..1 knob positions; <code>OneShot</code> (Init true)</td></tr>
+        <tr><td><code>ss.pitchEnvelopeAmount</code></td><td>bipolar, 0.5 none</td></tr>
+        <tr><td><code>ss.filterData.value0</code></td><td><code>filterType</code> (3 lowpass, 8 highpass), cutoff, resonance, envelope amount</td></tr>
+        <tr><td><code>ss.lfoData.value0/1</code></td><td>waveform (0 sine, 1 triangle, 2 random, 3 ramp, 4 square), sync, rate, level, fade-in</td></tr>
+        <tr><td><code>padEffects...value0..7</code></td><td>8 slots of <code>fxType</code> / <code>fxValue</code>: bitcrush, decimator, drive, tape, warmth</td></tr>
+        <tr><td><code>noteCounters</code></td><td>two counters that step once per hit and wrap</td></tr>
+        <tr><td><code>modLinks[32]</code></td><td><code>source</code> to <code>target</code>, scaled <code>min</code>..<code>max</code>, <code>amount</code> -1..1, optional second source</td></tr>
+      </table></div>
+      <div class="scroll"><table>
+        <tr><th>mod source</th><th></th><th>mod target</th><th></th></tr>
+        <tr><td>1</td><td>LFO 1</td><td>1</td><td>filter cutoff</td></tr>
+        <tr><td>16</td><td>mod wheel</td><td>8</td><td>level</td></tr>
+        <tr><td>18</td><td>aftertouch</td><td>9</td><td>pan</td></tr>
+        <tr><td>23, 28</td><td>note counters 1, 2</td><td>10</td><td>pitch (0..1 spans -12..+12 semitones)</td></tr>
+        <tr><td>27</td><td>drift</td><td>59</td><td>amp decay</td></tr>
+        <tr><td>29, 30</td><td>pad X, pad Y</td><td>153, 154</td><td>layer crossfade X, Y</td></tr>
+        <tr><td>31</td><td>distance from the pad's centre</td><td>157, 158</td><td>bitcrush, decimator</td></tr>
+      </table></div>
+    </details>
+    <dl class="facts"><dt>on the MPC</dt><dd>factory: <code>/usr/share/Akai/SME0/InstrumentPresets/</code>; yours: <code>/storage/MPC Documents/InstrumentPresets/Drums</code>, shown under the Preset field's User Presets</dd></dl>
+  </div>
+
+  <div class="card" id="articulation">
+    <h3><span class="ext">.articulation</span><span class="what">many hits from one press</span><span class="pill ok">verified</span></h3>
+    <p>Plain JSON, not gzipped. A list of hits, each with its own delay, detune, level, pan and velocity.</p>
+    <pre class="layers"><div class="a">{ "articulation": { "version": 2, "group": "Standard Rudiments", "name": "Flam Tap",
+    "looped": false, "synced": true, "baseTempo": 120, "fadeoutMs": 2000,
+    "hits": [ { "minDelay": 0, "maxDelay": 0, "minDetune": 0, "maxDetune": 0,
+                "levelScale": 1, "panOffset": -5, "velocityScale": 1 }, ... ] } }</div></pre>
+    <dl class="facts">
+      <dt>delay</dt><dd><code>minDelay</code>..<code>maxDelay</code>: ms after the previous hit at <code>baseTempo</code>, scaled to the song when <code>synced</code>; a range humanises</dd>
+      <dt>detune</dt><dd>cents per hit, also a range</dd>
+      <dt>catch</dt><dd>there is no user folder: the list is the 196 factory files in <code>/usr/share/Akai/SME0/Articulations</code>, and a pad stores its pick as an index into it</dd>
+    </dl>
+  </div>
+
+  <div class="card" id="progression">
+    <h3><span class="ext">.progression</span><span class="what">chords on the pads</span><span class="pill ok">verified</span></h3>
+    <p>Plain JSON: named chords as lists of MIDI notes. Put them anywhere under a <code>Progressions</code> folder at the root of the SD card.</p>
+    <pre class="layers"><div class="a">{ "progression": { "name": "Mine-Minor Walk", "rootNote": "F#", "scale": "Major", "recordingOctave": 2,
+    "chords": [ { "name": "F#min", "role": "Root",   "notes": [54, 61, 66, 69] },
+                { "name": "E",     "role": "Normal", "notes": [52, 64, 68, 71] } ] } }</div></pre>
+    <dl class="facts">
+      <dt>groups</dt><dd>come from the name up to its first <code>-</code>, not from folders: <code>Mine-Minor Walk</code> goes in group <code>Mine</code>; no <code>-</code> goes to Other</dd>
+      <dt>notes</dt><dd>the whole voicing, bass first; <code>role</code> is <code>Root</code> on the first chord, <code>Normal</code> on the rest</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="group" id="effects">
+  <h2>Effects</h2>
+  <p class="lede">An insert chain with its Q-Link mappings, and one plugin's preset.</p>
+
+  <div class="card" id="xfx">
+    <h3><span class="ext">.xfx</span><span class="what">an FX rack</span><span class="pill ok">verified</span></h3>
+    <p>An <a href="#acvs">ACVS</a> file, <code>SerialisableInsertStripData</code>. 189 factory racks in 11 categories (DJ EQ, Drum Mangler, Stutter, ...).
+      One, <code>004-Bass/D.I. Bass.xfx</code>, is the older XML form: an <code>&lt;MPCVObject&gt;</code> holding an <code>&lt;InsertEffectStrip&gt;</code>.</p>
+    <div class="layers"><div class="a"><b>data</b>
+      <div class="b"><b>inserts.effects[]</b> <span>each a plugin: its state blob and presetName</span></div>
+      <div class="b"><b>qlinkFXRackMode[]</b> <span>Q-Link mappings: target parameter, controlInputRange, parameterRange (min, max, stride, skew)</span></div></div></div>
+  </div>
+
+  <div class="card" id="xpl">
+    <h3><span class="ext">.xpl</span><span class="what">one plugin's preset</span><span class="pill ok">verified</span></h3>
+    <p>XML, <code>&lt;pluginstate&gt;</code>: a <code>&lt;PLUGIN&gt;</code> line naming the effect, and a <code>&lt;state&gt;</code> in JUCE base64:
+      <code>&lt;size&gt;.</code> then 6 bits a character from <code>.ABC...xyz0123456789+</code>, least significant first. The same blobs sit in
+      racks and tracks. Qubiq plugins use <code>&lt;state64&gt;</code>, plain base64, instead. Decoded, the state takes one of these forms:</p>
+    <div class="scroll"><table>
+      <tr><th>form</th><th>the state, decoded</th><th>who</th></tr>
+      <tr><td>list</td><td>a byte 1, a u64 count, then (u64 length, name, f32 value) each</td><td>most of Akai's effects: 314 of 386 factory presets</td></tr>
+      <tr><td>vc2</td><td><code>VC2!</code>, a u32 length, <code>&lt;PluginState&gt;&lt;param id="..." value="..."/&gt;</code>, a NUL</td><td>Sample Delay</td></tr>
+      <tr><td>acvs</td><td><code>ACVS</code>, a u32 1, then a vc2 block</td><td>TouchFX, Granulator, AIR Flavor</td></tr>
+      <tr><td>air</td><td>[<code>ACVS</code>, a u32,] the plugin name padded to 64 bytes, a u32, a u32 count, then the f32 values, no names</td><td>AIR effects and instruments: by position</td></tr>
+      <tr><td>state64</td><td><code>ACVS</code>, a u32, JSON whose <code>params</code> list has no names, the preset name</td><td>Qubiq: AIR Multiband Filterbank, AIR Tape Double Track</td></tr>
+    </table></div>
+    <dl class="facts"><dt>tool</dt><dd><code>xpl.py show</code> lists the parameters (all forms), <code>xpl.py set</code> writes a preset with new values, <code>xpl.py vary</code> breeds
+      variations (list, vc2, acvs, air); all 2705 writable factory presets rewrite byte for byte</dd></dl>
+  </div>
+</section>
+
+<section class="group" id="sequences">
+  <h2>Sequences and samples</h2>
+
+  <div class="card" id="sxq">
+    <h3><span class="ext">.sxq</span><span class="what">a sequence, as a MIDI file</span><span class="pill ok">verified</span></h3>
+    <p>A Standard MIDI File: <code>MThd</code>, type 1, 960 ticks a beat, usually four tracks (the first named after the program,
+      then <code>Track 01</code>), with Akai's own meta events among the notes. Any MIDI reader opens it.
+      <span id="wav">The packs' <code>.wav</code> samples</span> carry an extra <code>atem</code> chunk: the MPC's slices, loop and tail as JSON.</p>
+    <dl class="facts"><dt>tool</dt><dd><code>mpcinfo.py FILE</code> names its tracks; for a sample, its rate, width, length and chunks</dd></dl>
+  </div>
+
+  <div class="card" id="mpcpattern">
+    <h3><span class="ext">.mpcpattern</span><span class="what">the MPC's MIDI clip</span><span class="pill ok">verified</span></h3>
+    <p>Plain JSON, <code>{"pattern": {"length", "events": [...]}}</code>. <code>length</code> is often 2^63-1
+      (unbounded). Two event shapes ship.</p>
+    <div class="scroll"><table>
+      <tr><th>MPC 2 (flat)</th><th></th><th>MPC 3 (nested)</th><th></th></tr>
+      <tr><td><code>type</code></td><td>2 and 2050 notes; 1 and 257 markers</td><td><code>type</code></td><td>3 a note, 1 automation</td></tr>
+      <tr><td><code>time</code>, <code>len</code></td><td>ticks</td><td><code>note.note</code></td><td>the pitch</td></tr>
+      <tr><td><code>"1"</code></td><td>the pitch</td><td><code>note.velocity</code></td><td>0.0 to 1.0</td></tr>
+      <tr><td><code>"2"</code></td><td>velocity, 0.0 to 1.0</td><td><code>note.length</code></td><td>ticks</td></tr>
+      <tr><td><code>prob</code>, <code>ratchet</code></td><td>probability %, ratchet count</td><td><code>note.articulation</code></td><td>an articulation id</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<section class="group" id="old">
+  <h2>Old machines</h2>
+  <p class="lede">Before MPC OS everything is little-endian binary. These layouts come from <a href="https://hed0rah.github.io/audio_files_anatomy/mpc-anatomy.html">acidcat's MPC anatomy sheet</a>; hover a row to light its
+    bytes. Example bytes are from real files.</p>
+
+  <div class="card" id="snd">
+    <h3><span class="ext">.snd</span><span class="what">an MPC2000 / 2000XL sound</span><span class="pill ok">verified</span></h3>
+    <p>A header, then 16-bit signed PCM. Stereo is not interleaved: the whole left channel, then the whole right. Software exports write a
+      38-byte header, the machine a 42-byte one; header + frames x channels x 2 lands exactly on the file's end, which tells them apart.</p>
+    <div class="hex" data-hex="01 02 43 50 4d 37 5f 6b 31 20 20 20 20 20 20 20 20 20 00 64 00 01 00 00 00 00 68 1a 00 00 68 1a 00 00 00 00 00 00"></div>
+    <div class="scroll"><table>
+      <tr><th>bytes</th><th>field</th><th>meaning</th></tr>
+      <tr class="field" data-r="0-0"><td>0</td><td>valid</td><td>1</td></tr>
+      <tr class="field" data-r="1-1"><td>1</td><td>type</td><td>under 5; 2 a compact export, 4 the machine's own</td></tr>
+      <tr class="field" data-r="2-17"><td>2-17</td><td>name</td><td>16 characters, space-padded: <code>CPM7_k1</code></td></tr>
+      <tr class="field" data-r="19-19"><td>19</td><td>level</td><td>0 to 200, 100 unity</td></tr>
+      <tr class="field" data-r="20-20"><td>20</td><td>tune</td><td>signed, 10-cent steps</td></tr>
+      <tr class="field" data-r="21-21"><td>21</td><td>channels</td><td>0 mono, 1 stereo</td></tr>
+      <tr class="field" data-r="22-25"><td>22-25</td><td>start</td><td>frames, u32</td></tr>
+      <tr class="field" data-r="26-29"><td>26-29</td><td>frames</td><td>per channel, u32: 6760 here, and 38 + 6760 x 2 x 2 = 27078, the file size</td></tr>
+      <tr class="field" data-r="30-33"><td>30-33</td><td>length again</td><td>equal to the above without a loop</td></tr>
+      <tr class="field" data-r="34-37"><td>34-37</td><td>loop length</td><td>0 no loop; the 42-byte header adds loop mode, beats and sample rate</td></tr>
+    </table></div>
+  </div>
+
+  <div class="card" id="pgm2000">
+    <h3><span class="ext">.pgm</span><span class="what">an MPC2000 / 2000XL / 3000 program</span><span class="pill doc">documented</span></h3>
+    <p>As software exports it: a table of 17-byte records from byte 2, each a 16-character space-padded sound name (a sibling <code>.snd</code>)
+      and one byte, ending at an empty name. A file the machine wrote is documented differently (a name table at 0x05, then per-note
+      and mixer records) and not yet confirmed.</p>
+    <div class="hex" data-hex="43 50 4d 37 5f 6b 31 20 20 20 20 20 20 20 20 20 00"></div>
+    <div class="scroll"><table>
+      <tr><th>bytes</th><th>field</th><th>meaning</th></tr>
+      <tr class="field" data-r="0-15"><td>0-15</td><td>sound name</td><td>16 characters, space-padded</td></tr>
+      <tr class="field" data-r="16-16"><td>16</td><td>end</td><td>one byte; the next record follows</td></tr>
+    </table></div>
+  </div>
+
+  <div class="card" id="pgm1000">
+    <h3><span class="ext">.PGM</span><span class="what">an MPC1000 / 2500 program</span><span class="pill ok">verified</span></h3>
+    <p>Fixed size, 10756 bytes: a 24-byte header, then 64 pads of 164 bytes, each with four 24-byte layers. No name inside: the name is the
+      file's. Each layer names an external <code>.WAV</code>.</p>
+    <div class="hex" data-hex="04 2a 00 00 4d 50 43 31 30 30 30 20 50 47 4d 20 31 2e 30 30 00 00 00 00"></div>
+    <div class="scroll"><table>
+      <tr><th>header</th><th>field</th><th>meaning</th></tr>
+      <tr class="field" data-r="0-1"><td>0-1</td><td>file size</td><td>u16, 0x2a04 = 10756</td></tr>
+      <tr class="field" data-r="4-19"><td>4-19</td><td>magic</td><td><code>MPC1000 PGM 1.00</code>; the pads start at 24</td></tr>
+    </table></div>
+    <div class="hex" data-hex="43 50 4d 37 5f 6b 31 00 00 00 00 00 00 00 82 40 00 64 46 7f 00 00 00 00"></div>
+    <div class="scroll"><table>
+      <tr><th>a layer</th><th>field</th><th>meaning</th></tr>
+      <tr class="field" data-r="0-15"><td>0-15</td><td>sample</td><td>NUL-terminated name of a .WAV; empty = unused; bytes after the NUL are junk</td></tr>
+      <tr class="field" data-r="17-17"><td>17</td><td>level</td><td>0 to 100</td></tr>
+      <tr class="field" data-r="18-19"><td>18-19</td><td>velocity</td><td>low and high: 70-127 here, the next layer 0-69</td></tr>
+      <tr class="field" data-r="20-21"><td>20-21</td><td>tune</td><td>s16, -3600..+3600 = -36..+36 semitones</td></tr>
+      <tr class="field" data-r="22-22"><td>22</td><td>play mode</td><td>0 one-shot, 1 note-on</td></tr>
+    </table></div>
+    <p>After the four layers each pad has voice overlap, mute group, envelope, two filters, mix, output and FX send. From 0x2918: the
+      MIDI note table, the note-to-pad map, the program number and two Q-Link slider records.</p>
+  </div>
+
+  <div class="card" id="eras">
+    <h3>The eras <span class="what">about twenty models, five formats</span></h3>
+    <div class="scroll"><table>
+      <tr><th>era</th><th>machines</th><th>files</th></tr>
+      <tr><td>1</td><td>MPC60 (1988, 12-bit), 60 mkII, MPC3000</td><td>old .snd + .pgm on floppy and SCSI <span class="pill open">open</span></td></tr>
+      <tr><td>2</td><td>MPC2000, 2000XL (1997-2000)</td><td><a href="#snd">.snd</a>, <a href="#pgm2000">.pgm</a></td></tr>
+      <tr><td>3</td><td>MPC4000 (2002)</td><td>the Z-series sampler engine's program (APRG), .WAV <span class="pill open">open</span></td></tr>
+      <tr><td>4</td><td>MPC1000, 2500, 500, 5000 (2003-2008)</td><td><a href="#pgm1000">.PGM</a>, plain .WAV; MPC500 <code>.50s</code> (<code>S80p</code>, sound inside) <span class="pill open">open</span></td></tr>
+      <tr><td>5</td><td>MPC software (2012), then Live, X, One, Key, Force</td><td>everything above this section</td></tr>
+    </table></div>
+  </div>
+</section>
+
+</main>
+<footer>Checked on MPC OS 3.10.1 (MPC One Gen 2) and desktop MPC 3.
+  Tools: ../mpcinfo.py, ../innounpack.py, ../standalone.py, ../xpm.py, ../xpl.py, ../xty.py.</footer>
+
+<script>
+(function () {
+  var root = document.documentElement, btn = document.getElementById("theme");
+  function dark() { var t = root.getAttribute("data-theme"); return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
+  btn.addEventListener("click", function () {
+    var t = dark() ? "light" : "dark";
+    root.setAttribute("data-theme", t);
+    try { localStorage.setItem("mpc-anatomy-theme", t); } catch (e) {}
+  });
+
+  // byte strips: a row lights its bytes, a byte lights its row
+  document.querySelectorAll(".hex").forEach(function (h) {
+    h.getAttribute("data-hex").split(" ").forEach(function (b, i) {
+      var s = document.createElement("span"); s.textContent = b; s.dataset.i = i; h.appendChild(s);
+    });
+    var rows = [], el = h.nextElementSibling;
+    if (el) rows = [].slice.call(el.querySelectorAll("tr.field"));
+    var bytes = [].slice.call(h.children);
+    function range(r) { var p = r.dataset.r.split("-"); return [+p[0], +p[1]]; }
+    function light(r, on) {
+      var a = range(r); r.classList.toggle("lit", on);
+      bytes.forEach(function (s, i) { if (i >= a[0] && i <= a[1]) s.classList.toggle("lit", on); });
+    }
+    rows.forEach(function (r) {
+      r.addEventListener("mouseenter", function () { light(r, true); });
+      r.addEventListener("mouseleave", function () { light(r, false); });
+    });
+    bytes.forEach(function (s, i) {
+      var r = rows.filter(function (r) { var a = range(r); return i >= a[0] && i <= a[1]; })[0];
+      if (!r) return;
+      s.addEventListener("mouseenter", function () { light(r, true); });
+      s.addEventListener("mouseleave", function () { light(r, false); });
+    });
+  });
+
+  // the bar marks the group in view
+  var links = [].slice.call(document.querySelectorAll("nav.bar a"));
+  var groups = links.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+  function mark() {
+    var y = window.scrollY + 90, k = 0;
+    groups.forEach(function (g, i) { if (g && g.offsetTop <= y) k = i; });
+    links.forEach(function (a, i) { a.classList.toggle("on", i === k); });
+  }
+  window.addEventListener("scroll", mark, { passive: true });
+  mark();
+})();
+</script>
+</body>
+</html>
